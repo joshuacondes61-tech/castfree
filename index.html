@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#08111f">
+<title>CASTFREE — Wireless Screen Casting</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#101d30;--line:#263953;--muted:#9db0c8;--cyan:#51d5e8;--white:#f5f8fc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#17365a 0,transparent 42%),var(--bg);color:var(--white);font:16px/1.5 system-ui,Segoe UI,sans-serif;min-height:100vh}
+header{max-width:1050px;margin:auto;padding:26px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{font-size:24px;font-weight:850;letter-spacing:1.5px}.brand span{color:var(--cyan)}.tag{color:var(--muted);font-size:13px}
+main{max-width:950px;margin:30px auto;padding:0 20px 50px}.hero{text-align:center;margin-bottom:30px}.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.08;margin:8px 0 12px}.hero p{color:var(--muted);max-width:620px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px}.card{background:linear-gradient(145deg,#14243a,#0e192a);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 16px 45px #0003}.card h2{margin:0 0 8px}.card p,.hint{color:var(--muted);font-size:14px}.symbol{font-size:32px;margin-bottom:12px}
+button{border:0;border-radius:12px;padding:13px 17px;font:700 15px system-ui;cursor:pointer;background:var(--cyan);color:#06121e;width:100%;margin-top:12px}button.secondary{background:#203550;color:var(--white);border:1px solid #35516f}button:disabled{opacity:.5;cursor:not-allowed}
+input{width:100%;background:#081525;color:white;border:1px solid #35516f;border-radius:11px;padding:13px;font:600 17px system-ui;letter-spacing:2px;margin-top:10px;text-align:center}
+.status{margin-top:18px;padding:13px 15px;background:#0b1727;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:14px;min-height:48px}
+.video-wrap{margin-top:20px;background:#03070d;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:none}.video-wrap video{width:100%;max-height:65vh;display:block;background:#000}
+footer{text-align:center;color:#7890ac;font-size:12px;padding:20px}
+a{color:var(--cyan)}.note{margin-top:20px;border-left:3px solid var(--cyan);padding:10px 14px;color:var(--muted);font-size:13px}
+@media(max-width:600px){header{padding:18px}.tag{display:none}main{margin-top:18px}.card{padding:20px}}
+</style>
+</head>
+<body>
+<header><div class="brand">CAST<span>FREE</span></div><div class="tag">Wireless screen sharing • Free to use</div></header>
+<main>
+<section class="hero"><div class="tag">NO CABLES. NO SUBSCRIPTION.</div><h1>Your screen, on the big screen.</h1><p>Share a computer screen to another device on the same network or over the internet using a browser-based WebRTC connection.</p></section>
+<div class="grid">
+<section class="card"><div class="symbol">🖥️</div><h2>Share this screen</h2><p>Use this on your Windows PC or supported Android browser. Choose a screen or window, then enter the receiver code shown on your TV.</p><button id="shareBtn">Start sharing</button><div id="shareStatus" class="status">Ready to connect.</div><button id="stopBtn" class="secondary" disabled>Stop sharing</button></section>
+<section class="card"><div class="symbol">📺</div><h2>Watch on this device</h2><p>Open CASTFREE on your Smart TV or Android TV browser. Start receiver mode and enter the code on the sending device.</p><button id="receiveBtn">Start TV receiver</button><div id="receiverStatus" class="status">Waiting for receiver mode.</div><input id="peerCode" placeholder="ENTER 6-DIGIT CODE" maxlength="6" inputmode="numeric" autocomplete="off" aria-label="Receiver code"><button id="connectBtn" class="secondary">Connect to sender</button></section>
+</div>
+<div class="video-wrap" id="videoWrap"><video id="screenVideo" autoplay playsinline controls></video></div>
+<div class="note"><strong>Important:</strong> Both devices need a modern browser and internet access. Screen capture is supported mainly by desktop Chromium browsers (Chrome/Edge). Smart TV compatibility depends on its browser. This is browser casting, not native Miracast, AirPlay, or Chromecast discovery.</div>
+</main>
+<footer>CASTFREE • Peer-to-peer video via WebRTC • No recording or cloud video storage</footer>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let peer=null,stream=null,currentCall=null,mode="";
+function status(id,msg){$(id).textContent=msg}
+function makeCode(){return String(Math.floor(100000+Math.random()*900000))}
+function createPeer(id){return new Promise((resolve,reject)=>{
+  if(!window.Peer){reject(new Error("PeerJS could not load. Check your internet connection."));return}
+  const p=new Peer(id,{host:"0.peerjs.com",port:443,path:"/",secure:true,debug:1});
+  p.on("open",()=>resolve(p));p.on("error",e=>reject(e));p.on("disconnected",()=>{});
+})}
+$("receiveBtn").onclick=async()=>{
+  $("receiveBtn").disabled=true;status("receiverStatus","Starting receiver…");
+  try{
+    const code=makeCode();peer=await createPeer("castfree-"+code);mode="receive";
+    $("peerCode").value=code;status("receiverStatus","Receiver ready. Enter this code on the sending device.");
+    peer.on("call",call=>{currentCall=call;call.answer();call.on("stream",remote=>{$("screenVideo").srcObject=remote;$("videoWrap").style.display="block";status("receiverStatus","Connected — receiving screen.");});call.on("close",()=>status("receiverStatus","Sender disconnected."));});
+    peer.on("error",e=>status("receiverStatus","Connection issue: "+e.type));
+  }catch(e){status("receiverStatus",e.message||"Could not start receiver.");$("receiveBtn").disabled=false;}
+};
+$("shareBtn").onclick=async()=>{
+  try{
+    if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("Screen sharing is not supported in this browser. Try Microsoft Edge or Google Chrome on Windows.");
+    const target=$("peerCode").value.trim();
+    if(!/^\d{6}$/.test(target))throw new Error("First start TV receiver mode and enter its 6-digit code here.");
+    $("shareBtn").disabled=true;status("shareStatus","Choose the screen or window to share…");
+    stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true});
+    status("shareStatus","Connecting to TV…");peer=await createPeer();mode="share";
+    currentCall=peer.call("castfree-"+target,stream);
+    if(!currentCall)throw new Error("Could not start connection. Check the receiver code.");
+    currentCall.on("stream",()=>status("shareStatus","Connected. Your screen is being shared."));
+    currentCall.on("close",()=>status("shareStatus","TV disconnected."));
+    currentCall.on("error",e=>status("shareStatus","Call error: "+e.message));
+    stream.getVideoTracks()[0].addEventListener("ended",stopShare);
+    $("stopBtn").disabled=false;
+  }catch(e){status("shareStatus",e.message||"Unable to share screen.");$("shareBtn").disabled=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+};
+function stopShare(){if(currentCall){currentCall.close();currentCall=null;}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}if(peer){peer.destroy();peer=null;}$("shareBtn").disabled=false;$("stopBtn").disabled=true;status("shareStatus","Sharing stopped.");}
+$("stopBtn").onclick=stopShare;
+$("connectBtn").onclick=()=>{const code=$("peerCode").value.trim();if(!/^\d{6}$/.test(code)){status("receiverStatus","Enter a valid 6-digit code.");return;}status("receiverStatus","To receive, start TV receiver mode on this device. To send, use the Share this screen panel on your PC.");};
+$("peerCode").addEventListener("input",e=>e.target.value=e.target.value.replace(/\D/g,"").slice(0,6));
+window.addEventListener("beforeunload",()=>{if(stream)stream.getTracks().forEach(t=>t.stop());if(peer)peer.destroy();});
+</script>
+</body></html>
