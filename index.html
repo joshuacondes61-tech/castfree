@@ -87,7 +87,8 @@ $("receiveBtn").onclick=async()=>{
    cleanupCall();currentCall=call;call.answer();
    call.on("stream",remote=>{
     $("screenVideo").srcObject=remote;$("videoWrap").style.display="block";
-    setStatus("receiverStatus","Connected — receiving screen.");
+    $("screenVideo").play().catch(()=>setStatus("receiverStatus","Stream received. Tap the video to start playback if it is paused."));
+    setStatus("receiverStatus","Connected — receiving up to 1080p at 30 FPS, depending on network and device.");
    });
    call.on("close",()=>{setStatus("receiverStatus","Sender disconnected.");});
    call.on("error",e=>setStatus("receiverStatus","Video connection error: "+e.message));
@@ -102,11 +103,34 @@ $("shareBtn").onclick=async()=>{
  if(!navigator.mediaDevices?.getDisplayMedia){setStatus("shareStatus","This browser does not support web screen sharing. Try a supported desktop browser or your device's built-in casting feature.");return;}
  $("shareBtn").disabled=true;setStatus("shareStatus","Choose the screen or window to share…");
  try{
-  stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:true});
+  stream=await navigator.mediaDevices.getDisplayMedia({
+   video:{
+    width:{ideal:1920,max:1920},
+    height:{ideal:1080,max:1080},
+    frameRate:{ideal:30,max:30},
+    cursor:"motion"
+   },
+   audio:false
+  });
   setStatus("shareStatus","Connecting to receiver…");
   peer=await createPeer();activeMode="share";
   currentCall=peer.call("castfree-"+code,stream);
   if(!currentCall)throw new Error("Could not create the video connection. Check the TV code and try again.");
+  // Limit the stream to a practical 1080p/30fps target and avoid overloading slower Wi-Fi.
+  try{
+   const pc=currentCall.peerConnection;
+   const sender=pc?.getSenders().find(s=>s.track?.kind==="video");
+   if(sender){
+    const params=sender.getParameters();
+    if(!params.encodings||!params.encodings.length)params.encodings=[{}];
+    params.encodings[0].maxBitrate=5000000;
+    params.encodings[0].maxFramerate=30;
+    params.degradationPreference="balanced";
+    await sender.setParameters(params);
+   }
+  }catch(qualityError){
+   console.warn("Could not apply preferred video encoding settings:",qualityError);
+  }
   setStatus("shareStatus","Connection request sent. Waiting for the TV to receive the stream…");
   currentCall.on("close",()=>setStatus("shareStatus","Receiver disconnected."));
   currentCall.on("error",e=>setStatus("shareStatus","Connection error: "+e.message));
